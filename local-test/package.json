@@ -1,0 +1,7 @@
+{
+  "name": "bts-local-test-db",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node start.mjs" },
+  "dependencies": { "embedded-postgres": "18.7.0-beta.19", "ws": "8.23.2" }
+}
