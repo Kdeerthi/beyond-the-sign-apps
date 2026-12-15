@@ -25,9 +25,15 @@ Use synthetic data only. The sign-in screen builds without secrets. Integration 
 - The Google integration uses server-only GOOGLE_CREDENTIALS_JSON, MASTER_SHEET_ID, SIGNUP_SHEET_ID, PHOTO_REVIEW_GRID_ID and PHOTOS_FOLDER_ID. The gallery is restricted to the configured QA workbook by a SHA-256 comparison. Its BTS Photos grid holds 32 images. Blind review of gallery photos is blocked to protect master access.
 - Set up the same date and site in both apps. Save a test station plan in Audit, check it in Trash, update a synthetic count, then reload Audit. Verify the same record and version in PostgreSQL and BTS Records. Check that a photo retry keeps its ID.
 
+### Local test database
+
+`local-test/` starts an isolated PostgreSQL on 127.0.0.1 with schema.sql applied, plus the WebSocket relay the Neon driver needs. Run `cd local-test && npm install && npm start`, then set `DATABASE_URL=postgres://bts_test:bts_test_local@127.0.0.1:54329/bts_test` and `LOCAL_PG_PROXY=127.0.0.1:54330/v1` in each app's `.env.local`. The server honours LOCAL_PG_PROXY only on a development server with STUDY_MODE=test. Google sync stays pending without Google settings.
+
 ## Camera work
 
-Use a separate laptop and USB webcam per station. Test the ONNX input, label order and line crossing with known objects. Check for missed and double counts. The current test build records local clips. Implement and verify a live-only path before field use. Keep field collection and field video disabled.
+Use a separate laptop and USB webcam per station. Test the ONNX input, label order and line crossing with known objects. Check for missed and double counts. Trash Capture has two capture modes. Bench test clip records a local clip of clean test items for replay and stays limited to environments where video is allowed. Live count runs the same detector and tracker without a recorder, frame log or browser storage, and saves only the count events. Live counts are sent with `capture: live` and no recording reference, so the server accepts them without FIELD_VIDEO_AUTHORIZED. Verify the live path on the bench before field use. Keep field collection and field video disabled.
+
+The model loader accepts raw Ultralytics detection exports and end-to-end exports with a [1, rows, 6] output. Enter every model class in training order, for example `PET, AL, Other`.
 
 ## Preview releases
 
