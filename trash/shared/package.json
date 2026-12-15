@@ -1,0 +1,1 @@
+{"name":"@bts/shared","private":true,"version":"1.0.0","type":"module","exports":{"./*":"./*.ts","./ui":"./ui.tsx","./styles.css":"./styles.css"},"dependencies":{"pg":"^8.16","zod":"^4.1","onnxruntime-web":"^1.23","sharp":"^0.34","google-auth-library":"^10"}}

@@ -1,0 +1,24 @@
+{
+  "name": "@bts/audit",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@bts/shared": "file:./shared",
+    "@neondatabase/serverless": "^1.2.2",
+    "next": "^16.2",
+    "react": "^19.2",
+    "react-dom": "^19.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/pg": "^8",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3"
+  }
+}
