@@ -3,7 +3,7 @@ import { suppressOverlaps } from './tracker';
 
 export async function loadModel(file:File,labels:Array<Detection['label']>,size:number,confidence:number) {
   if(!labels.includes('PET')||!labels.includes('AL'))throw new Error('The class list must include PET and AL in the actual model class order.');
-  const ort=await import('onnxruntime-web');
+  const ort=await import('onnxruntime-web/wasm');
   ort.env.wasm.numThreads=1;
   ort.env.wasm.wasmPaths='/ort/';
   const bytes=await file.arrayBuffer();
@@ -13,11 +13,26 @@ export async function loadModel(file:File,labels:Array<Detection['label']>,size:
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
   if(!ctx)throw new Error('Canvas unavailable.');
   function decode(output:Float32Array,dims:readonly number[],scale=1,padX=0,padY=0,width=size,height=size){
+    const boxes:Detection[]=[];
+    // End-to-end exports (YOLO26, YOLOv10) return [1, rows, 6]: x1, y1, x2, y2, score, class index.
+    if(dims.length===3&&dims[0]===1&&dims[2]===6&&dims[1]>6&&dims[1]<=1000){
+      for(let i=0;i<dims[1];i++){
+        const o=i*6, score=output[o+4];
+        if(!Number.isFinite(score)||score<confidence||score>1)continue;
+        const label=labels[Math.round(output[o+5])];
+        if(!label)throw new Error('The model reported a class that is missing from the class list. Enter every model class in training order.');
+        const w=(output[o+2]-output[o])/(scale*width),h=(output[o+3]-output[o+1])/(scale*height);
+        if(!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0)continue;
+        const x=(output[o]-padX)/(scale*width),y=(output[o+1]-padY)/(scale*height);
+        if(!Number.isFinite(x)||!Number.isFinite(y)||x+w<=0||y+h<=0||x>=1||y>=1)continue;
+        boxes.push({x,y,width:w,height:h,confidence:score,label});
+      }
+      return suppressOverlaps(boxes);
+    }
     const expected=labels.length+4, channelsFirst=dims[1]===expected;
     if(dims.length!==3||dims[0]!==1||(!channelsFirst&&dims[2]!==expected)||dims[1]===dims[2])
-      throw new Error('Unsupported output tensor. Export a raw Ultralytics detection ONNX model with NMS disabled and verify the class list.');
+      throw new Error('Unsupported output tensor. Use an Ultralytics detection ONNX export (raw or end-to-end) and enter every model class in training order.');
     const anchors=channelsFirst?dims[2]:dims[1], at=(c:number,i:number)=>output[channelsFirst?c*anchors+i:i*expected+c];
-    const boxes:Detection[]=[];
     for(let i=0;i<anchors;i++){
       let label=0;for(let c=1;c<labels.length;c++)if(at(c+4,i)>at(label+4,i))label=c;
       const score=at(label+4,i);
