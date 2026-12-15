@@ -2,7 +2,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { sites, type Session } from './study';
 
-export type Me={name:string;email:string;role:'admin'|'collector';mode:string;videoAllowed:boolean};
+export type Me={name:string;email:string;role:'admin'|'collector';mode:string;countingAllowed:boolean;videoAllowed:boolean};
 export type Entry={kind:string;record_key:string;session_key:string;payload:Record<string,any>;version:number;synced_version:number};
 export async function api<T>(path:string,payload?:unknown):Promise<T>{
   const response=await fetch('/api/'+path,payload===undefined?undefined:payload instanceof FormData?{method:'POST',body:payload}:
