@@ -5,3 +5,16 @@ node_modules
 next-env.d.ts
 *.tsbuildinfo
 public/ort
+*.pem
+*.key
+*credentials*.json
+client_secret*.json
+*.onnx
+*.pt
+*.webm
+*.mp4
+*.mov
+*.csv
+*.tsv
+*.xlsx
+*.log
