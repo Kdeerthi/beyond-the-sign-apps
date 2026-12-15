@@ -1,6 +1,6 @@
 import {galleryEnabled,readPhoto,writePhoto,photoUrl} from './gallery';
 import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
-import { Pool, type PoolClient } from '@neondatabase/serverless';
+import { Pool, neonConfig, type PoolClient } from '@neondatabase/serverless';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { allocateDriveId, checkMasterAccess, checkPhotoFolder, checkSignupAccess, grantReview, readRows, sheetBatch, uploadPhoto, writeRows } from './google';
@@ -13,6 +13,11 @@ class RequestError extends Error { constructor(public status:number,message:stri
 let pool:Pool;
 function database() {
   if (!process.env.DATABASE_URL) throw new RequestError(503,'Research database is unconfigured.');
+  // Local synthetic testing only: reach an isolated PostgreSQL through a plain WebSocket relay (see local-test/start.mjs).
+  if (!pool && process.env.LOCAL_PG_PROXY) {
+    if (process.env.NODE_ENV==='production' || process.env.STUDY_MODE!=='test') throw new RequestError(503,'The local database relay is for test mode on a development server only.');
+    neonConfig.wsProxy=process.env.LOCAL_PG_PROXY;neonConfig.useSecureWebSocket=false;neonConfig.pipelineTLS=false;neonConfig.pipelineConnect=false;
+  }
   return pool ??= new Pool({ connectionString:process.env.DATABASE_URL,max:4 });
 }
 function config<T>(key:string, fallback:T):T { return process.env[key] ? JSON.parse(process.env[key]) as T : fallback; }
@@ -209,7 +214,7 @@ const operations=z.discriminatedUnion('action',[
   z.object({action:z.literal('audit'),collection:collectionSchema,audit:auditInput}),
   z.object({action:z.literal('trash'),collection:collectionSchema,corrections:correctionSchema,camera:z.string().min(1).max(350),
     events:z.array(z.object({id:z.number().int(),time:z.number().nonnegative(),material:z.enum(['PET','AL'])})).max(60000),
-    modelHash:z.string().regex(/^[a-f0-9]{64}$/), recordingRef:z.uuid()}),
+    modelHash:z.string().regex(/^[a-f0-9]{64}$/), capture:z.enum(['clip','live']).default('clip'), recordingRef:z.uuid().optional()}),
   z.object({action:z.literal('final')}),
   z.object({action:z.literal('sync')}),
   z.object({action:z.literal('review')}),
@@ -250,7 +255,10 @@ async function update(body:unknown,user:User) {
         return saved;
       }
       case 'trash': {
-        if(process.env.STUDY_MODE==='field'&&process.env.FIELD_VIDEO_AUTHORIZED!=='1')throw new RequestError(403,'Field video recording is awaiting authorization.');
+        // A live count has no video behind it, so it carries no recording reference and needs no video authorization.
+        const live=op.capture==='live';
+        if(live===Boolean(op.recordingRef))throw new RequestError(400,'Clip counts need a recording reference. Live counts cannot have one.');
+        if(!live&&process.env.STUDY_MODE==='field'&&process.env.FIELD_VIDEO_AUTHORIZED!=='1')throw new RequestError(403,'Field video recording is awaiting authorization.');
         const ck=collectionKey(op.collection);
         if(rows.some(r=>r.kind==='assignment'&&r.payload.reviewer===user.email))throw new RequestError(403,'The assigned independent reviewer cannot handle this session’s trash data.');
         if(new Set(op.events.map(e=>e.id)).size!==op.events.length ||
@@ -259,7 +267,7 @@ async function update(body:unknown,user:User) {
           throw new RequestError(400,'AI event log and totals do not match.');
         const audit=rows.find(r=>r.kind==='audit'&&r.record_key===ck)?.payload.audit;
         const saved=await put('trash',ck,{collection:op.collection,corrections:op.corrections,verified:verified(op.corrections),
-          camera:op.camera,events:op.events,modelHash:op.modelHash,recordingRef:op.recordingRef});
+          camera:op.camera,events:op.events,modelHash:op.modelHash,capture:op.capture,...(op.recordingRef?{recordingRef:op.recordingRef}:{})});
         await put('metrics',ck,{collection:op.collection,metrics:metrics(audit,op.corrections)});
         return saved;
       }
@@ -377,6 +385,7 @@ export async function handleRequest(req:Request,context:{params:Promise<{path:st
       return new Response(new Uint8Array(jpeg),{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
     }
     if(endpoint==='me'&&req.method==='GET')return json({name:user.name,email:user.email,role:user.role,mode:process.env.STUDY_MODE??'disabled',
+      countingAllowed:process.env.STUDY_MODE==='test'||(process.env.STUDY_MODE==='field'&&process.env.FIELD_AUTHORIZED==='1'),
       videoAllowed:process.env.STUDY_MODE==='test'||(process.env.STUDY_MODE==='field'&&process.env.FIELD_AUTHORIZED==='1'&&process.env.FIELD_VIDEO_AUTHORIZED==='1')});
     if(endpoint==='dashboard'&&req.method==='GET'){
       if(user.role!=='admin')throw new RequestError(403,'Administrator access required.');

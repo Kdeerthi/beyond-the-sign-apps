@@ -13,10 +13,15 @@ client_secret*.json
 *.pt
 *.webm
 *.mp4
+*.mov
 *.jpg
 *.jpeg
 *.png
 *.pdf
 *.csv
+*.tsv
+*.xlsx
 *.log
 .DS_Store
+local-test/node_modules/
+local-test/pgdata/
